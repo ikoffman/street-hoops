@@ -1,0 +1,10 @@
+{
+  "name": "Street Hoops",
+  "short_name": "Street Hoops",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0a0e1c",
+  "theme_color": "#0a0e1c"
+}

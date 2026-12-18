@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:dark}html,body{margin:0;height:100%}[hidden]{display:none!important}</style><title>Street Hoops — Remix</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Street Hoops"><meta name="theme-color" content="#0a0e1c"><link rel="manifest" href="manifest.webmanifest"><style>:root{color-scheme:dark}html,body{margin:0;height:100%}[hidden]{display:none!important}</style><title>Street Hoops — Remix</title>
 <meta name="claude:search" content="3D arcade basketball in the browser for phone and PC, always in landscape. Lobby with a live bot match, a huge court, orbit and zoom camera, character creator, dribble moves (crossover, between the legs, behind the back, spin), blocks, steals, fouls and free throws. Play against a bot, a friend on the same device, or online with a room code. Basketball game, NBA Street style.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="description" content="Street basketball with instant guest play, practice, local multiplayer and fair competitive rules.">
@@ -1230,6 +1230,18 @@ function sendPresence(payload,now){
   n.sentAt=now;n.sending=true;
   Promise.resolve().then(()=>n.room.presence(payload)).catch(()=>{}).finally(()=>{n.sending=false});
 }
+/* Phones: go full screen (and lock landscape where allowed) on the tap that starts or joins a game.
+   iPhone Safari has no full-screen API; there, "Add to Home Screen" opens the game without browser bars. */
+function goFull(){
+  try{
+    if(!TOUCH)return;const d=document,e=d.documentElement;if(!e||d.fullscreenElement||d.webkitFullscreenElement)return;
+    const f=e.requestFullscreen||e.webkitRequestFullscreen;if(!f)return;
+    const p=f.call(e,{navigationUI:'hide'});
+    const lock=()=>{try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(_){}};
+    if(p&&p.then)p.then(lock,()=>{});else lock();
+  }catch(_){}
+}
+try{document.addEventListener('click',ev=>{const t=ev.target;if(t&&t.closest&&t.closest('.mode,#create,#join,#startNet,#guestPlay'))goFull()},true)}catch(_){}
 function start(m,st){
   paused=false;simAcc=0;$('pause').hidden=true;$('feedback').hidden=true;
   mode=m;setCourt(st?!!st.big:/^t[345]$/.test(m));sndInit();locals=[newIn(),newIn()];kd[0]={};kd[1]={};
