@@ -138,7 +138,7 @@ button{min-height:44px}button:disabled{cursor:not-allowed;opacity:.48}
 /* Lobby layout: predictable button sizes and a header that cannot shrink its labels. */
 #menu{display:block;overflow-y:auto;scroll-padding-block:24px}
 #menu{background:linear-gradient(#070b18b8,#070b18d9),url(court-bg.jpg) center/cover no-repeat}
-#menu .logoimg{width:clamp(220px,32vw,380px);height:auto;display:block;-webkit-mask-image:radial-gradient(ellipse 62% 60% at 50% 50%,#000 70%,transparent 100%);mask-image:radial-gradient(ellipse 62% 60% at 50% 50%,#000 70%,transparent 100%)}
+#menu .lt{grid-template-columns:1fr!important;justify-items:center}#menu .logoimg{width:clamp(220px,34vw,400px);max-width:80vw;height:auto;display:block;margin:0 auto;filter:drop-shadow(0 0 18px #1fb6c8cc) drop-shadow(0 0 48px #138ea0aa) drop-shadow(0 0 90px #0f7a8a77)}
 @media(max-height:500px){#menu .logoimg{width:auto;height:96px}}
 #menu .lob{box-sizing:border-box;min-height:100%;height:auto;margin:0 auto;padding-block:max(28px,env(safe-area-inset-top,0px)) max(28px,env(safe-area-inset-bottom,0px));gap:28px}
 #menu .lt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:center;flex-shrink:0}
@@ -208,7 +208,7 @@ button{min-height:44px}button:disabled{cursor:not-allowed;opacity:.48}
 
 <div class="screen" id="menu"><div class="lob">
   <header class="lt">
-    <img class="logoimg" src="logo.jpg" alt="Street Hoops">
+    <img class="logoimg" src="logo.png" alt="Street Hoops">
     <nav class="lobby-actions" aria-label="Player actions"><button class="glass me" id="inst" hidden aria-label="Install as app"><span class="shopic">📲</span><span class="action-copy"><b>Install app</b><small id="instS">Own window</small></span></button><button class="glass me" id="logout" aria-label="Log out"><span class="shopic">🚪</span><span class="action-copy"><b id="profileLabel">Switch profile</b><small id="whoL"></small></span></button><button class="glass me" id="toShop" aria-label="Shop"><span class="shopic">🛒</span><span class="action-copy"><b>Shop</b><small id="coinsL">0 coins</small></span></button>
     <button class="glass me" id="toCustom" aria-label="Customize player"><div class="av" id="meAv"></div><span class="action-copy"><b><span id="meNm">Player</span> <span id="meNum"></span></b><small>🎨 Customize</small></span></button></nav>
   </header>
