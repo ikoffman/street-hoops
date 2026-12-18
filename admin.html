@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ניהול Street Hoops</title>
+<style>
+:root{--bg:#0b0f1f;--card:#141a30;--line:#2a3352;--text:#eef0ff;--dim:#9aa3c7;--blue:#31b7ff;--red:#ff5d5d;--gold:#ffd23f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:24px;margin:0;flex:1}
+h1 span{color:var(--blue)}
+button{font:inherit;min-height:40px;padding:6px 14px;border-radius:10px;border:1px solid var(--line);background:#1c2442;color:var(--text);cursor:pointer}
+button:hover{border-color:var(--blue)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.main{background:var(--blue);border-color:var(--blue);color:#03131e;font-weight:700}
+button.danger{border-color:#7a3340;color:#ffb3b3}
+button.danger:hover{border-color:var(--red)}
+input,select{font:inherit;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:#0e1328;color:var(--text)}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--dim)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:140px}
+.dim{color:var(--dim);font-size:13px}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:#2a3352}
+.badge.ban{background:#5a1f28;color:#ffc2c2}
+.badge.host{background:#1d4a63;color:#bfe9ff}
+.name{font-size:17px;font-weight:700}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tabs button.on{background:var(--blue);border-color:var(--blue);color:#03131e;font-weight:700}
+.edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.edit .actions{grid-column:1/-1;display:flex;gap:10px}
+.peer{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+code{background:#0e1328;padding:2px 6px;border-radius:6px;direction:ltr;unicode-bidi:embed;word-break:break-all}
+#msg,#pmsg{min-height:1.5em}
+.search{max-width:320px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ניהול <span>Street Hoops</span></h1>
+    <span class="dim" id="who"></span>
+    <button id="out" hidden>יציאה</button>
+  </header>
+
+  <section id="signin" class="card" hidden>
+    <p>העמוד הזה פתוח רק לחשבונות שסומנו כמנהלים.</p>
+    <button class="main" id="in">התחברות עם Google</button>
+    <p id="msg" role="status"></p>
+  </section>
+
+  <section id="notAdmin" class="card" hidden>
+    <p><b>החשבון הזה עוד לא מנהל.</b></p>
+    <p>המזהה שלו: <code id="myUid"></code> <button id="copyUid">העתקה</button></p>
+    <p class="dim">כדי להפוך אותו למנהל: ב-Firebase, ב-Realtime Database, מוסיפים תחת <code>admins</code> שורה חדשה. בשם שלה שמים את המזהה הזה, ובערך שמים <code>true</code>. אחר כך מרעננים את העמוד.</p>
+  </section>
+
+  <section id="panel" hidden>
+    <nav class="tabs">
+      <button data-tab="players" class="on">שחקנים <span id="playersN"></span></button>
+      <button data-tab="rooms">חדרים פתוחים <span id="roomsN"></span></button>
+    </nav>
+    <div id="players">
+      <label class="search">חיפוש לפי שם<input id="q" autocomplete="off"></label>
+      <p class="dim">כאן מופיעים רק שחקנים שהתחברו עם Google. מי שמשחק כאורח לא נשמר בענן. כדאי לתקן שחקן כשהוא לא באמצע משחק, אחרת המשחק שלו עלול לשמור מעל התיקון.</p>
+      <p id="pmsg" role="status"></p>
+      <div id="plist"></div>
+    </div>
+    <div id="rooms" hidden>
+      <p class="dim">אפשר להוציא שחקן מחדר. שחקן שהוצא לא יוכל לחזור לאותו חדר בשעה הקרובה. "הוצאה וחסימה" חוסמת אותו מכל החדרים, עד שמבטלים את החסימה.</p>
+      <div id="rlist"></div>
+    </div>
+  </section>
+</main>
+
+<script src="firebase-config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const PERKS=[['sh','זריקה'],['sp','מהירות'],['hd','כדרור'],['df','הגנה']];
+const cleanNm=v=>String(v==null?'':v).replace(/[^\p{L}\p{N} _.\-]/gu,'').replace(/\s+/g,' ').trim().slice(0,12);
+const parse=(s,d)=>{try{const v=JSON.parse(s);return v&&typeof v=='object'?v:d}catch(e){return d}};
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'עכשיו':m<60?'לפני '+m+' דק׳':m<120?'לפני שעה':m<1440?'לפני '+Math.round(m/60)+' שעות':new Date(t).toLocaleDateString('he-IL')};
+let FB=null,users={},bans={},rooms={},offs=[],editing=null,roomSig='',roomsWatch=null,roomsOff=null;
+
+function msg(t){$('msg').textContent=t}
+function pmsg(t){$('pmsg').textContent=t}
+function show(id){for(const s of['signin','notAdmin','panel'])$(s).hidden=s!=id}
+
+function player(uid){
+  const u=users[uid]||{},save=parse(u.save,{}),looks=parse(u.looks,[]);
+  const look=Array.isArray(looks)&&looks[0]&&typeof looks[0]=='object'?looks[0]:{};
+  const perk={};for(const[k]of PERKS)perk[k]=Math.max(0,Math.min(5,Math.floor(+(save.perk||{})[k])||0));
+  return{uid,save,looks:Array.isArray(looks)&&looks.length==2?looks:[look,{}],name:cleanNm(look.nm),coins:Math.max(0,Math.floor(+save.coins)||0),perk,t:+u.t||0,banned:bans[uid]===true};
+}
+function nameOf(uid){return users[uid]?player(uid).name||'(בלי שם)':null}
+
+function renderPlayers(){
+  const box=$('plist'),q=cleanNm($('q').value).toLowerCase();box.textContent='';
+  const list=Object.keys(users).map(player).filter(p=>!q||p.name.toLowerCase().includes(q)).sort((a,b)=>b.t-a.t);
+  $('playersN').textContent='('+Object.keys(users).length+')';
+  if(!list.length){box.append(el('p','dim',q?'אין שחקן עם השם הזה.':'עוד אין שחקנים שהתחברו עם Google.'));return}
+  for(const p of list){
+    const c=el('div','card'),top=el('div','row'),info=el('div','grow');
+    const nm=el('div','name',p.name||'(בלי שם)');if(p.banned){nm.append(' ');nm.append(el('span','badge ban','חסום'))}
+    info.append(nm,el('div','dim',p.coins+' מטבעות · '+PERKS.map(([k,h])=>h+' '+p.perk[k]).join(' · ')+(p.t?' · שיחק '+ago(p.t):'')));
+    const ed=el('button','','עריכה');ed.onclick=()=>{editing=editing==p.uid?null:p.uid;renderPlayers()};
+    const bn=el('button',p.banned?'':'danger',p.banned?'ביטול חסימה':'חסימה');bn.onclick=()=>p.banned?unban(p.uid):ban(p.uid);
+    top.append(info,ed,bn);c.append(top);
+    if(editing==p.uid)c.append(editForm(p));
+    box.append(c);
+  }
+}
+function editForm(p){
+  const f=el('form','edit'),fields={};
+  const nameL=el('label',null,'שם במשחק (עד 12 תווים)'),nameI=el('input');nameI.value=p.name;nameI.maxLength=12;nameL.append(nameI);
+  const coinL=el('label',null,'מטבעות'),coinI=el('input');coinI.type='number';coinI.min=0;coinI.max=99999;coinI.value=p.coins;coinL.append(coinI);
+  f.append(nameL,coinL);
+  for(const[k,h]of PERKS){const l=el('label',null,h+' (0–5)'),s=el('select');for(let i=0;i<=5;i++){const o=el('option',null,String(i));o.value=i;s.append(o)}s.value=p.perk[k];l.append(s);fields[k]=s;f.append(l)}
+  const a=el('div','actions'),ok=el('button','main','שמירה'),no=el('button','','ביטול');ok.type='submit';no.type='button';
+  no.onclick=()=>{editing=null;renderPlayers()};a.append(ok,no);f.append(a);
+  f.onsubmit=async e=>{
+    e.preventDefault();ok.disabled=true;
+    const nm=cleanNm(nameI.value),coins=Math.max(0,Math.min(99999,Math.floor(+coinI.value)||0));
+    const perk={...(p.save.perk||{})};for(const k in fields)perk[k]=+fields[k].value;
+    const looks=[{...p.looks[0],nm},p.looks[1]];
+    try{await FB.api.write('users/'+p.uid,{save:JSON.stringify({...p.save,coins,perk}),looks:JSON.stringify(looks),t:Date.now()});
+      editing=null;renderPlayers();pmsg('נשמר. השינוי יופיע אצל השחקן בפעם הבאה שהוא פותח את המשחק.')}
+    catch(err){ok.disabled=false;pmsg('השמירה לא הצליחה. נסה שוב.')}
+  };
+  return f;
+}
+async function ban(uid,label){
+  const who=label||nameOf(uid)||'השחקן הזה';
+  if(!confirm('לחסום את '+who+'?\nהוא לא יוכל להיכנס לחדרים ולא לשמור בענן. אפשר לבטל את זה אחר כך.'))return false;
+  try{await FB.api.write('bans/'+uid,true);
+    const all=await FB.api.read('rooms').catch(()=>null)||{};
+    for(const[code,r]of Object.entries(all))for(const[id,x]of Object.entries(r&&r.peers||{}))if(x&&x.uid==uid)await kick(code,id,uid).catch(()=>{});
+    pmsg(who+' נחסם.');return true}
+  catch(e){pmsg('החסימה לא הצליחה. נסה שוב.');return false}
+}
+// the mark comes first: the server then refuses the player's own writes that would put them back
+async function kick(code,id,uid){await FB.api.write('rooms/'+code+'/kicked/'+uid,Date.now());await FB.api.del('rooms/'+code+'/peers/'+id)}
+async function unban(uid){
+  const who=nameOf(uid)||'השחקן הזה';
+  if(!confirm('לבטל את החסימה של '+who+'?'))return;
+  try{await FB.api.del('bans/'+uid);pmsg('החסימה של '+who+' בוטלה.')}catch(e){pmsg('הביטול לא הצליח. נסה שוב.')}
+}
+
+function renderRooms(){
+  const box=$('rlist');
+  const list=Object.entries(rooms).map(([code,r])=>[code,Object.entries(r&&r.peers||{})]).filter(([,ps])=>ps.length);
+  // rooms change 20 times a second while a game runs: redraw only when who is in them changes
+  const sig=JSON.stringify(list.map(([c,ps])=>[c,ps.map(([id,x])=>{const pr=parse(x&&x.p,{});return[id,x&&x.uid,pr.role,pr.look&&pr.look.nm,bans[x&&x.uid]===true,!!users[x&&x.uid]]})]));
+  if(sig==roomSig&&box.childElementCount)return;roomSig=sig;box.textContent='';
+  $('roomsN').textContent='('+list.length+')';
+  if(!list.length){box.append(el('p','dim','אין כרגע חדרים פתוחים.'));return}
+  for(const[code,ps]of list){
+    const c=el('div','card');c.append(el('div','name','חדר '+code.replace(/^bball-/,'')));
+    ps.sort((a,b)=>(+a[1].t||0)-(+b[1].t||0));
+    for(const[id,x]of ps){
+      const pr=parse(x&&x.p,{}),look=pr.look&&typeof pr.look=='object'?pr.look:{};
+      const row=el('div','peer'),info=el('div','grow');
+      const nm=el('div','name',cleanNm(look.nm)||'(בלי שם)');nm.append(' ');
+      nm.append(el('span','badge'+(pr.role=='host'?' host':''),pr.role=='host'?'מארח':'אורח'));
+      if(bans[x.uid]===true){nm.append(' ');nm.append(el('span','badge ban','חסום'))}
+      info.append(nm,el('div','dim',(users[x.uid]?'חשבון Google':'משחק כאורח, בלי חשבון')+' · נכנס '+ago(+x.t||0)));
+      const out=el('button','','הוצאה מהחדר'),both=el('button','danger','הוצאה וחסימה'),who=cleanNm(look.nm)||'השחקן הזה';
+      out.onclick=async()=>{if(!confirm('להוציא את '+who+' מחדר '+code.replace(/^bball-/,'')+'?'))return;
+        try{await kick(code,id,x.uid);pmsg(who+' הוצא מהחדר.')}catch(e){pmsg('ההוצאה לא הצליחה. נסה שוב.')}};
+      both.onclick=async()=>{if(await ban(x.uid,who))await kick(code,id,x.uid).catch(()=>{})};
+      row.append(info,out,both);c.append(row);
+    }
+    box.append(c);
+  }
+}
+
+async function enterPanel(){
+  const u=FB.user();
+  $('who').textContent='';$('out').hidden=false;
+  let ok=false;try{ok=await FB.api.read('admins/'+u.uid)===true}catch(e){}
+  if(!ok){$('myUid').textContent=u.uid;show('notAdmin');return}
+  show('panel');$('who').textContent='מחובר כמנהל';
+  const watch=(p,set,draw)=>{const off=FB.api.listen(p,v=>{set(v&&typeof v=='object'?v:{});draw()},()=>pmsg('אין הרשאה לקרוא את המידע. בדוק שכללי האבטחה עודכנו ב-Firebase.'));offs.push(off);return off};
+  const both=()=>{if(!editing)renderPlayers();renderRooms()}; // never wipe a form that is being filled in
+  watch('users',v=>users=v,both);
+  watch('bans',v=>bans=v,both);
+  roomsWatch=()=>watch('rooms',v=>rooms=v,renderRooms);
+}
+async function init(){
+  const cfg=window.FIREBASE_CONFIG;
+  show('signin');
+  if(!cfg||typeof cfg!='object'){msg('עוד לא הודבקו פרטי Firebase בקובץ firebase-config.js.');$('in').disabled=true;return}
+  try{
+    if(typeof cfg.adapter=='function')FB=await cfg.adapter(); // test double
+    else{
+      const V='https://www.gstatic.com/firebasejs/13.4.0/';
+      const[A,Au,D]=await Promise.all([import(V+'firebase-app.js'),import(V+'firebase-auth.js'),import(V+'firebase-database.js')]);
+      const app=A.initializeApp(cfg),auth=Au.getAuth(app),db=D.getDatabase(app),R=p=>D.ref(db,p);
+      if(auth.authStateReady)await auth.authStateReady();
+      FB={
+        user:()=>auth.currentUser?{uid:auth.currentUser.uid,anon:auth.currentUser.isAnonymous}:null,
+        api:{read:async p=>(await D.get(R(p))).val(),write:(p,v)=>D.set(R(p),v),del:p=>D.remove(R(p)),
+          listen:(p,cb,err)=>D.onValue(R(p),s=>cb(s.val()),err)},
+        google:()=>Au.signInWithPopup(auth,new Au.GoogleAuthProvider()),
+        signOut:()=>Au.signOut(auth)
+      };
+    }
+  }catch(e){msg('לא הצלחתי להתחבר ל-Firebase. בדוק את firebase-config.js.');$('in').disabled=true;return}
+  const u=FB.user();if(u&&!u.anon)enterPanel();
+}
+$('in').onclick=async()=>{msg('');$('in').disabled=true;
+  try{await FB.google();await enterPanel()}catch(e){msg('ההתחברות לא הסתיימה. נסה שוב.')}finally{$('in').disabled=false}};
+$('out').onclick=async()=>{offs.forEach(f=>f&&f());offs=[];await FB.signOut().catch(()=>{});location.reload()};
+$('copyUid').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText($('myUid').textContent).catch(()=>{})};
+$('q').oninput=renderPlayers;
+document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;
+  for(const x of document.querySelectorAll('.tabs button'))x.classList.toggle('on',x==b);
+  $('players').hidden=b.dataset.tab!='players';$('rooms').hidden=b.dataset.tab!='rooms';
+  if(b.dataset.tab=='rooms'){if(!roomsOff&&roomsWatch)roomsOff=roomsWatch()}else if(roomsOff){roomsOff();roomsOff=null;rooms={};roomSig=''}};
+init();
+</script>
+</body>
+</html>
