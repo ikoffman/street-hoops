@@ -618,6 +618,13 @@ function step(dt){
       }
     }else{
       q.ch=-1;
+      /* Pass button without the ball, when your team does not have it: take over the bot teammate closest to the ball.
+         The player you leave becomes a bot and keeps playing. */
+      if(n.pc!=p.pc&&q.ctrl!='bot'&&!S.ft&&!(b.o>=0&&S.p[b.o].team==q.team)){
+        let to=-1,bd=1e9;
+        S.p.forEach((z,j)=>{if(j!=i&&z.team==q.team&&z.ctrl=='bot'){const d=Math.hypot(z.x-b.x,z.z-b.z);if(d<bd){bd=d;to=j}}});
+        if(to>=0){const z=S.p[to];z.ctrl=q.ctrl;z.seen={...n};z.ai=null;z.ch=-1;q.ctrl='bot';q.ai=null;q.seen=newIn();q.ch=-1;q.mv=null}
+      }
       if(n.sc!=p.sc&&q.cd<=0&&q.stun<=0&&!S.ft){
         q.cd=.55;q.lg=.22;
         const o=b.o>=0?S.p[b.o]:null;
@@ -934,9 +941,28 @@ function ballDraw(){
   C.moveTo(-r*.6,-r*.8);C.quadraticCurveTo(-r*.1,0,-r*.6,r*.8);C.moveTo(r*.6,-r*.8);C.quadraticCurveTo(r*.1,0,r*.6,r*.8);C.stroke();C.restore();
 }
 const TOUCH=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
+/* Phones: the big scoreboard hides at the top and a small strip shows the score.
+   After a basket (or a free throw, golden basket, final whistle) it drops down for a moment, then goes back up. */
+let hudSc=null,hudShow=0,hudK=0,hudT=0;
 function hud(){
   C.textAlign='center';C.textBaseline='alphabetic';C.direction='ltr';
   const s=Math.min(.78,VW/900),w=320*s;
+  const hnow=performance.now(),hdt=Math.min(.1,Math.max(0,(hnow-(hudT||hnow))/1000));hudT=hnow;
+  const scKey=S.sc[0]+':'+S.sc[1];if(scKey!==hudSc){hudShow=hudSc===null?2:2.6;hudSc=scKey}
+  hudShow=Math.max(0,hudShow-hdt);
+  const wantBig=!TOUCH||hudShow>0||!!S.ft||!!S.gold||!!S.over;
+  hudK+=((wantBig?1:0)-hudK)*(1-Math.exp(-hdt*9));if(!TOUCH)hudK=1;
+  const hy=-(1-hudK)*(10+102*s+40*s);
+  if(TOUCH&&hudK<.98){
+    const t=Math.ceil(S.t),tx=S.practice?'∞':Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+    C.globalAlpha=1-hudK;C.fillStyle='#000a';C.beginPath();C.roundRect(VW/2-70,6,140,28,14);C.fill();
+    C.font='900 17px Rubik,sans-serif';C.fillStyle=COL[0];C.fillText(S.sc[0],VW/2-48,26);C.fillStyle=COL[1];C.fillText(S.sc[1],VW/2+48,26);
+    C.font='600 14px Rubik,sans-serif';C.fillStyle='#f3f1ff';C.fillText(tx,VW/2,25);
+    if(!S.practice&&S.skT!=null&&S.b.o>=0){const v=Math.max(0,Math.ceil(S.skT));C.fillStyle='#000a';C.beginPath();C.arc(VW/2+86,20,13,0,7);C.fill();
+      C.font='800 13px Rubik,sans-serif';C.fillStyle=v<=3?'#ff4d4d':'#fff';C.fillText(String(v),VW/2+86,25)}
+    C.globalAlpha=1;
+  }
+  C.save();C.translate(0,hy);
   C.fillStyle='#000a';C.beginPath();C.roundRect(VW/2-w/2,10,w,102*s,18*s);C.fill();
   C.font=`900 ${60*s}px Rubik,sans-serif`;
   C.fillStyle=COL[0];C.fillText(S.sc[0],VW/2-95*s,80*s);C.fillStyle=COL[1];C.fillText(S.sc[1],VW/2+95*s,80*s);
@@ -947,6 +973,7 @@ function hud(){
     C.fillStyle='#000a';C.beginPath();C.arc(cx,cy,22*s,0,7);C.fill();C.lineWidth=3;C.strokeStyle=v<=3?'#ff4d4d':'#ffffff55';C.beginPath();C.arc(cx,cy,22*s,0,7);C.stroke();
     C.font=`900 ${26*s}px Rubik,sans-serif`;C.fillStyle=v<=3?'#ff4d4d':'#fff';C.textBaseline='middle';C.fillText(String(v),cx,cy+1);C.textBaseline='alphabetic'}
   C.font=`700 ${Math.max(10,12*s)}px Rubik,sans-serif`;C.fillStyle='#ffffffb0';const fl=S.fl||[0,0];C.fillText('FOULS  '+fl[0]+'  -  '+fl[1],VW/2,100*s);
+  C.restore();
   if(!net||net.host){
     C.textAlign='left';C.font='800 13px Rubik,sans-serif';C.fillStyle='#ffd43b';C.strokeStyle='#000a';C.lineWidth=4;
     const ct='\u{1FA99} '+SAVE.coins+(S.earned?' (+'+S.earned+')':'');C.strokeText(ct,12,28);C.fillText(ct,12,28);
@@ -958,7 +985,7 @@ function hud(){
   C.direction='ltr';
   if(S.ft){C.font=`800 ${Math.max(11,20*s)}px Rubik,sans-serif`;C.fillStyle='#fff';C.strokeStyle='#000b';C.lineWidth=5;const ft='FREE THROW '+(S.ft.tot-S.ft.n+1)+' / '+S.ft.tot;C.strokeText(ft,VW/2,110*s+56);C.fillText(ft,VW/2,110*s+56)}
   if(S.tt>0&&S.tip){C.font=`800 ${Math.max(12,24*s)}px Rubik,sans-serif`;C.fillStyle='#ffd43b';C.strokeStyle='#000b';C.lineWidth=5;C.strokeText(S.tip,VW/2,110*s+22);C.fillText(S.tip,VW/2,110*s+22)}
-  if(S.mt>0){C.font=`900 ${Math.min(46,VW/12)}px Rubik,sans-serif`;C.fillStyle='#ffe14d';C.strokeStyle='#000a';C.lineWidth=6;C.strokeText(S.msg,VW/2,VH*.3);C.fillText(S.msg,VW/2,VH*.3)}
+  if(S.mt>0){const fs=TOUCH?Math.min(28,VW/22):Math.min(46,VW/12),my=TOUCH?10+Math.min(.78,VW/900)*136+fs:VH*.3;C.globalAlpha=Math.min(1,S.mt*3);C.font=`900 ${fs}px Rubik,sans-serif`;C.fillStyle='#ffe14d';C.strokeStyle='#000a';C.lineWidth=TOUCH?4:6;C.strokeText(S.msg,VW/2,my);C.fillText(S.msg,VW/2,my);C.globalAlpha=1}
   if(!TOUCH&&!$('game').hidden){
     C.font='600 10px Rubik,sans-serif';C.fillStyle='#fffc';C.strokeStyle='#000a';C.lineWidth=3;
     const two=mode=='vs'||mode=='coop',tx='WASD move · Space jump · F shoot / steal (tap, or hold and release in green) · G pass · E dribble',t2='Arrows move · J jump · K shoot / steal · L pass · I dribble';
@@ -1128,6 +1155,11 @@ function btnLabels(){
     const t=b.dataset.k=='s'?(has?'Shoot':'Steal'):(has&&q?MOVES[q.mvNext%4].n:'Dribble'),sp=b.lastChild;
     if(sp.textContent!=t)sp.textContent=t;
   });
+  document.querySelectorAll('.btn[data-k=p]').forEach(b=>{
+    const pl=+b.dataset.pl,idx=net&&!net.host?net.mine:S.p.findIndex(q=>q.ctrl=='k'+pl),q=S.p[idx],ow=S.p[S.b.o];
+    const t=q&&!(ow&&ow.team==q.team)&&S.p.some((z,j)=>j!=idx&&z.team==q.team&&z.ctrl=='bot')?'Switch':'Pass',sp=b.lastChild;
+    if(sp&&sp.textContent!=t)sp.textContent=t;
+  });
 }
 function pads(){
   const box=$('pads');box.textContent='';
@@ -1192,7 +1224,7 @@ function avatar(L,team){
   return `<svg viewBox="0 0 64 64" aria-hidden="true">${back}<path d="M4 64 Q6 45 32 45 Q58 45 60 64Z" fill="${jc}"/><text x="32" y="60" font-size="11" font-weight="900" fill="#fff" text-anchor="middle" font-family="Rubik,sans-serif">${L.num}</text><rect x="28" y="38" width="8" height="8" fill="${sk}"/><circle cx="32" cy="29" r="13" fill="${sk}"/>${front}${band}<circle cx="27" cy="30" r="1.6" fill="#1a1410"/><circle cx="37" cy="30" r="1.6" fill="#1a1410"/><path d="M28 36 Q32 38 36 36" stroke="#5a2a20" stroke-width="1.2" fill="none"/></svg>`;
 }
 function updateGameUI(){
-  const idx=net&&!net.host?net.mine:0,q=S.p[idx],owner=S.p[S.b.o];
+  const idx=net&&!net.host?net.mine:Math.max(0,mineIdx),q=S.p[idx],owner=S.p[S.b.o];
   const status=!owner?'LOOSE BALL · Go get it':q&&owner.team==q.team?(owner===q?'YOUR BALL · Attack the marked hoop':'TEAM BALL · Find space'):'DEFENSE · Protect your hoop';
   if($('possession').textContent!=status)$('possession').textContent=status;
   const f=S.feedback;$('feedback').hidden=!f||f.t<=0;
@@ -1267,6 +1299,7 @@ function loop(now){
       const B=T.b,sb=S.b,bk=Math.hypot(B.x-sb.x,B.z-sb.z)>300?1:k;
       sb.o=B.o;sb.x+=(B.x-sb.x)*bk;sb.y+=(B.y-sb.y)*bk;sb.z+=(B.z-sb.z)*bk;sb.rot+=dt*4}
   }else{
+    if(mineIdx>=0){const k0=S.p.findIndex(q=>q.ctrl=='k0');if(k0>=0)mineIdx=k0}
     updateCam(dt);advanceSimulation(dt);
     if(net)sendPresence({g:pack()},now);
   }
